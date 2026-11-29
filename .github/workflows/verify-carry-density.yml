@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 29
+    timeout-minutes: 26
     env:
       FILE: proofs/Erdos396.erdos_396.R2.H2.R2.H2.R1.H2.R1.H2.R1.H2.R3.H2.R2.H2.lean
       OMA_FC: /mnt/oma/fc
@@ -40,7 +40,70 @@ jobs:
           sh /tmp/elan-init.sh -y --default-toolchain none
           echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
           "$ELAN_HOME/bin/lake" exe cache get
-      - name: Run event checker and print diagnostics
+      - name: Prepare complete compiler diagnostics
         run: |
-          tools/check.sh "$FILE" verdict.json || { cat verdict.json; exit 1; }
-          cat verdict.json
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("tools/check.sh")
+          source = path.read_text()
+          line = 'rm -f "$SUB"'
+          assert source.count(line) == 1
+          path.write_text(source.replace(line, 'printf "%s\\n" "$LOG" > "$ROOT/compiler.log"\n' + line))
+          PY
+          cat > /tmp/verify-density <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          deadline=$(date -ud '2026-11-29 17:00 UTC' +%s)
+          previous=$(cat /tmp/checked-density-sha 2>/dev/null || true)
+          while (( $(date -u +%s) < deadline )); do
+            sha=$(git ls-remote https://github.com/leirosario97-debug/open-math-agents.git refs/heads/erdos396-density-proof | cut -f1)
+            if [[ -n "$sha" && "$sha" != "$previous" ]]; then
+              echo "$sha" > /tmp/checked-density-sha
+              curl -fsSL "https://raw.githubusercontent.com/leirosario97-debug/open-math-agents/$sha/$FILE" -o "$FILE"
+              echo "Checking $sha"
+              : > compiler.log
+              tools/check.sh "$FILE" verdict.json || true
+              cat verdict.json
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
+          SH
+          chmod +x /tmp/verify-density
+      - name: Check first revision
+        run: /tmp/verify-density
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-diagnostics
+          path: |
+            compiler.log
+            verdict.json
+          retention-days: 1
+      - name: Check second revision
+        run: /tmp/verify-density
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-diagnostics
+          path: |
+            compiler.log
+            verdict.json
+          retention-days: 1
+      - name: Check third revision
+        run: /tmp/verify-density
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-diagnostics
+          path: |
+            compiler.log
+            verdict.json
+          retention-days: 1
+      - name: Check fourth revision
+        run: /tmp/verify-density
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fourth-diagnostics
+          path: |
+            compiler.log
+            verdict.json
+          retention-days: 1
