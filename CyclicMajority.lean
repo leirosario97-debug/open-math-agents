@@ -27,4 +27,24 @@ theorem strict_majority_fails_eight : ¬ 8 < 2 * (qualifying 8).length := by
   decide
 
 #print axioms strict_majority_fails_eight
+
+/-- Count the qualifying indices in the initial segment [0, n). -/
+def countPrefix (p : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | n + 1 => countPrefix p n + (if p n then 1 else 0)
+
+/-- Opposite verdicts on each adjacent pair give exactly half, at every level. -/
+theorem count_pairs (p : Nat → Bool) (n : Nat)
+    (h : ∀ k < n, p (2*k+1) = !(p (2*k))) :
+    countPrefix p (2*n) = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have prev := ih (fun k hk => h k (by omega))
+    have last := h n (by omega)
+    rw [show 2*(n+1) = (2*n+1)+1 by omega]
+    simp only [countPrefix, prev, last]
+    cases p (2*n) <;> simp
+
+#print axioms count_pairs
 end CyclicMajority
