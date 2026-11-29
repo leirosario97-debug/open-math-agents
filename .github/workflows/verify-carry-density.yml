@@ -1,0 +1,46 @@
+name: Verify carry-density proof
+on:
+  push:
+    branches: [verify-erdos396-density]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 29
+    env:
+      FILE: proofs/Erdos396.erdos_396.R2.H2.R2.H2.R1.H2.R1.H2.R1.H2.R3.H2.R2.H2.lean
+      OMA_FC: /mnt/oma/fc
+      ELAN_HOME: /mnt/oma/elan
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lefttosolve2/open-math-agents
+          ref: 5ea3665fadbc0f81974b006bbb5bebd2d3dd6324
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            data
+            reductions
+            statements
+      - name: Fetch submitted Lean file
+        run: |
+          mkdir -p proofs
+          curl -fsSL "https://raw.githubusercontent.com/leirosario97-debug/open-math-agents/erdos396-density-proof/$FILE" -o "$FILE"
+          python3 -I tools/lint.py "$FILE" data/catalog.json
+      - name: Prepare pinned project
+        run: |
+          sudo mkdir -p /mnt/oma
+          sudo chown "$(id -u):$(id -g)" /mnt/oma
+          git init -q "$OMA_FC"
+          cd "$OMA_FC"
+          git fetch -q --depth 1 https://github.com/google-deepmind/formal-conjectures.git 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          git checkout -q FETCH_HEAD
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          "$ELAN_HOME/bin/lake" exe cache get
+      - name: Run event checker and print diagnostics
+        run: |
+          tools/check.sh "$FILE" verdict.json || { cat verdict.json; exit 1; }
+          cat verdict.json
